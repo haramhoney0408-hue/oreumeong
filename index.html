@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>오르멍 · 제주 오름 등반로 상황 공유</title>
+  <meta name="description" content="제주 오름 등반로의 훼손 상황을 함께 게시하고, 오름의 현재 상태와 날씨를 실시간으로 확인하는 웹앱">
+  <meta name="theme-color" content="#144209">
+  <link rel="icon" href="assets/icons/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">본문 바로가기</a>
+
+  <div id="offlineBanner" class="offline-banner" role="status" hidden>
+    📡 인터넷 연결이 끊어졌어요. 마지막으로 저장된 정보만 보여드려요.
+  </div>
+
+  <!-- ===== 머리글 ===== -->
+  <header class="app-header">
+    <div class="header-inner">
+      <a class="brand" href="#map" data-nav="map">
+        <img src="assets/icons/logo.svg" alt="" width="40" height="40">
+        <span class="brand-text">
+          <strong>오르멍</strong>
+          <small>제주 오름 등반로 상황 공유</small>
+        </span>
+      </a>
+      <div class="font-controls" role="group" aria-label="글자 크기 조절">
+        <span class="font-label">글자 크기</span>
+        <div class="font-seg">
+          <button type="button" class="font-btn fs-0" data-font-level="0" aria-label="글자 작게" aria-pressed="false">가</button>
+          <button type="button" class="font-btn fs-1" data-font-level="1" aria-label="글자 보통" aria-pressed="true">가</button>
+          <button type="button" class="font-btn fs-2" data-font-level="2" aria-label="글자 크게" aria-pressed="false">가</button>
+          <button type="button" class="font-btn fs-3" data-font-level="3" aria-label="글자 아주 크게" aria-pressed="false">가</button>
+        </div>
+      </div>
+    </div>
+    <nav class="main-nav" aria-label="주 메뉴">
+      <button type="button" class="nav-btn is-active" data-nav="map">🗺️ 오름 지도</button>
+      <button type="button" class="nav-btn" data-nav="board">📋 훼손 상황 게시판</button>
+    </nav>
+  </header>
+
+  <main id="main">
+    <!-- ===== 기능 1. 오름 지도 ===== -->
+    <section id="view-map" class="view is-active" aria-labelledby="mapTitle">
+      <h1 id="mapTitle" class="sr-only">제주 오름 지도</h1>
+      <div class="map-layout">
+        <div class="map-column">
+          <div class="map-tools card">
+            <div class="search-wrap">
+              <label for="mapSearch">⛰️ 오름 이름으로 찾기 <span class="muted small" id="oreumTotal"></span></label>
+              <input id="mapSearch" type="search" placeholder="예: 새별, 다랑쉬, 용눈이" autocomplete="off"
+                     role="combobox" aria-expanded="false" aria-controls="mapSearchResults" aria-autocomplete="list">
+              <ul id="mapSearchResults" class="search-results" role="listbox" hidden></ul>
+            </div>
+            <div class="tool-row">
+              <div class="segmented" role="group" aria-label="지역 고르기">
+                <button type="button" class="seg-btn is-on" data-region="all" aria-pressed="true">🌏 전체</button>
+                <button type="button" class="seg-btn" data-region="제주시" aria-pressed="false">🏙️ 제주시</button>
+                <button type="button" class="seg-btn" data-region="서귀포시" aria-pressed="false">🍊 서귀포시</button>
+              </div>
+              <div class="chip-row" role="group" aria-label="조건으로 오름 고르기">
+                <button type="button" class="chip" data-mapfilter="parking" aria-pressed="false">🅿️ 주차장</button>
+                <button type="button" class="chip" data-mapfilter="toilet" aria-pressed="false">🚻 화장실</button>
+                <button type="button" class="chip" data-mapfilter="issue" aria-pressed="false">⚠️ 문제 제보 있음</button>
+                <button type="button" class="chip" data-mapfilter="fav" aria-pressed="false">⭐ 즐겨찾기</button>
+              </div>
+            </div>
+            <p id="mapCount" class="map-count" aria-live="polite"></p>
+          </div>
+          <div class="map-wrap">
+            <div id="map" aria-label="제주 오름 지도. 마커를 누르면 오름 정보가 나와요."></div>
+            <div id="mapFallback" class="map-fallback" hidden></div>
+          </div>
+          <ul class="map-legend" aria-label="지도 표시 안내">
+            <li><span class="lg lg-trail"></span> 탐방로가 설치된 오름</li>
+            <li><span class="lg lg-closed"></span> 출입 통제(휴식년제)</li>
+            <li><span class="lg lg-approx"></span> 대략적인 위치</li>
+            <li><span class="legend-count">3</span> 해결 안 된 문제 개수</li>
+            <li><span class="legend-fav">★</span> 즐겨찾기한 오름</li>
+          </ul>
+          <p class="muted small map-note">지도를 크게 확대하면 오름 이름이 함께 보여요. 지도에는 탐방로가 설치된 오름만 보여요. 다른 오름은 이름 검색으로 정보를 볼 수 있어요.</p>
+
+          <section class="card recent" aria-labelledby="recentTitle">
+            <div class="recent-head">
+              <h2 id="recentTitle">🆕 최근 게시물</h2>
+              <button type="button" class="btn btn-ghost btn-xs" data-nav="board">📋 전체 보기</button>
+            </div>
+            <ul id="recentList" class="recent-list"><li class="muted">⏳ 게시물을 불러오는 중이에요…</li></ul>
+          </section>
+        </div>
+
+        <aside id="oreumPanel" class="panel" aria-live="polite" aria-label="선택한 오름 정보"></aside>
+      </div>
+    </section>
+
+    <!-- ===== 기능 2. 게시판 모아보기 ===== -->
+    <section id="view-board" class="view" aria-labelledby="boardTitle" hidden>
+      <div class="board-wrap">
+        <h1 id="boardTitle" class="sr-only">훼손 상황 게시판</h1>
+        <div class="board-actions">
+          <button type="button" class="btn btn-primary btn-xl" data-action="open-write">✏️ 게시물 작성</button>
+          <button type="button" class="btn btn-secondary btn-xl" data-action="open-pick">🔍 모아보기 (오름별)</button>
+        </div>
+
+        <div id="modeNotice"></div>
+
+        <div class="stats-grid">
+          <section class="card stat-card" aria-labelledby="catStatTitle">
+            <div class="stat-card-head">
+              <h2 id="catStatTitle">피해 종류별 게시물 수</h2>
+              <button type="button" class="btn btn-ghost btn-xs" data-action="toggle-table" data-target="catTable" aria-expanded="false">📊 표로 보기</button>
+            </div>
+            <div class="cat-chart-box"><canvas id="catChart" role="img" aria-label="피해 종류별 게시물 수 막대그래프"></canvas></div>
+            <div id="catBars" class="css-bars" hidden></div>
+            <div id="catTable" class="stat-table-wrap" hidden></div>
+          </section>
+
+          <section class="card stat-card" aria-labelledby="statusStatTitle">
+            <div class="stat-card-head">
+              <h2 id="statusStatTitle">처리 상태</h2>
+              <button type="button" class="btn btn-ghost btn-xs" data-action="toggle-table" data-target="statusTable" aria-expanded="false">📊 표로 보기</button>
+            </div>
+            <div id="statusBar" class="status-bar" role="img"></div>
+            <div id="statusLegend" class="status-legend"></div>
+            <div id="statusTable" class="stat-table-wrap" hidden></div>
+          </section>
+        </div>
+
+        <div class="card list-toolbar">
+          <div class="filter-tabs" role="tablist" aria-label="처리 상태로 나누어 보기" id="filterTabs"></div>
+          <label class="sr-only" for="sortSelect">정렬</label>
+          <select id="sortSelect" class="sort-select">
+            <option value="new">최신순</option>
+            <option value="old">오래된순</option>
+            <option value="open">미해결 먼저</option>
+          </select>
+        </div>
+
+        <p id="boardContext" class="board-context"></p>
+        <div id="postList" class="post-grid"></div>
+      </div>
+    </section>
+</section>
+  </main>
+
+  <footer class="app-footer">
+    <p>오르멍 · 제주 오름을 아끼는 사람들이 함께 만드는 등반로 소식</p>
+    <p class="muted">날씨: 기상청 API허브 (연결이 안 될 때 Open-Meteo 보조 사용) · 지도: © OpenStreetMap contributors · Esri<br>
+      오름 정보: 제주특별자치도 오름현황 · 탐방로가 설치된 오름현황 · 서귀포시 이용가능오름현황 · 제주시 등산로폐쇄구간지정현황 · 제주오름요약설명 · 1단체 1오름 관리단체 지정현황</p>
+  </footer>
+
+  <!-- ===== 게시물 작성 창 ===== -->
+  <div class="modal" id="writeModal" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="writeTitle">
+      <div class="modal-header">
+        <h2 id="writeTitle" class="modal-title" tabindex="-1">게시물 작성</h2>
+        <button type="button" class="icon-btn" data-action="close-modal" aria-label="작성 창 닫기">✕</button>
+      </div>
+
+      <form id="postForm" novalidate>
+        <div class="privacy-notice" role="note">
+          <span class="pn-icon" aria-hidden="true">🔒</span>
+          <div>
+            <strong>개인정보 안내</strong>
+            <p>닉네임 외의 개인정보는 수집하지 않습니다. 사진에 <b>사람의 얼굴, 차량 번호판</b> 등 개인을 알아볼 수 있는 내용이 담기지 않도록 확인해 주세요. 올려주신 글과 사진은 오름 훼손 상황을 알리는 목적으로만 사용됩니다.</p>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="postNickname">닉네임 <span class="req-star" aria-label="필수">*</span></label>
+          <p class="field-help">실명 대신 사용할 별명을 적어주세요. (2~12자)</p>
+          <input id="postNickname" name="nickname" type="text" maxlength="12" autocomplete="off" aria-describedby="err-nickname">
+          <p class="field-error" id="err-nickname"></p>
+        </div>
+
+        <div class="field">
+          <label for="postCategory">피해 종류 <span class="req-star" aria-label="필수">*</span></label>
+          <select id="postCategory" name="category" aria-describedby="err-category">
+            <option value="">피해 종류를 골라 주세요</option>
+          </select>
+          <p class="field-error" id="err-category"></p>
+        </div>
+
+        <div class="field">
+          <label for="postOreum">피해가 발생한 오름 <span class="opt-text">(선택)</span></label>
+          <select id="postOreum" name="oreumId">
+            <option value="">잘 모르겠어요 / 선택 안 함</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="postContent">글 내용 <span class="req-star" aria-label="필수">*</span></label>
+          <p class="field-help">어느 지점에서, 어떤 상태인지 적어주시면 다른 분께 큰 도움이 됩니다. (10자 이상)</p>
+          <textarea id="postContent" name="content" rows="5" maxlength="1000"
+                    placeholder="예) 정상 가는 길 중간쯤 나무 계단 두 칸이 부서져 있어요."
+                    aria-describedby="err-content contentCounter"></textarea>
+          <div class="field-foot">
+            <p class="field-error" id="err-content"></p>
+            <span class="counter" id="contentCounter">0 / 1000</span>
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="label">사진 첨부 <span class="opt-text">(선택)</span></span>
+          <p class="field-help">사진이 없어도 게시물을 올릴 수 있습니다. (JPG·PNG 등, 20MB 이하 · 자동으로 줄여서 올려요)</p>
+          <div class="file-row">
+            <label class="btn btn-ghost btn-sm file-btn" for="postImage">📷 파일 선택</label>
+            <span id="fileName" class="file-name">선택된 파일 없음</span>
+          </div>
+          <input id="postImage" name="image" type="file" accept="image/*" class="sr-only" aria-describedby="err-image">
+          <div id="imagePreview" class="image-preview" hidden>
+            <img id="imagePreviewImg" alt="첨부한 사진 미리보기">
+            <button type="button" class="btn btn-ghost btn-sm" data-action="remove-image">🗑️ 사진 빼기</button>
+          </div>
+          <fieldset class="sensitive-ask" id="sensitiveWrap" hidden>
+            <legend>⚠️ 남에게 혐오감을 줄 수 있는 사진인가요?</legend>
+            <label class="check">
+              <input type="checkbox" id="sensitiveCheck">
+              <span>네, 혐오감을 줄 수 있어요. (다른 사람에게는 경고문을 먼저 보여줘요)</span>
+            </label>
+          </fieldset>
+          <label class="check" id="faceCheckWrap" hidden>
+            <input type="checkbox" id="faceCheck">
+            <span>사진에 사람의 얼굴이나 차량 번호판이 없는 것을 확인했어요.</span>
+          </label>
+          <p class="field-error" id="err-image"></p>
+        </div>
+
+        <p class="form-message" id="formMessage" role="alert"></p>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-action="close-modal">✖️ 취소</button>
+          <button type="submit" class="btn btn-primary" id="submitBtn">📤 게시물 올리기</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===== 모아보기: 오름 선택 ===== -->
+  <div class="modal" id="pickModal" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="pickTitle">
+      <div class="modal-header">
+        <h2 id="pickTitle" class="modal-title" tabindex="-1">오름 선택</h2>
+        <button type="button" class="icon-btn" data-action="close-modal" aria-label="오름 선택 창 닫기">✕</button>
+      </div>
+      <label for="oreumSearch" class="field-label">오름 이름으로 찾기</label>
+      <input id="oreumSearch" type="search" placeholder="예) 새별오름" autocomplete="off">
+      <div id="oreumGrid" class="pick-grid"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-action="close-modal">✖️ 닫기</button>
+        <button type="button" class="btn btn-secondary btn-strong" data-action="pick-oreum" data-id="all">⛰️ 전체 오름 보기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 신고·관리 기관 연락처 안내 ===== -->
+  <div class="modal" id="contactModal" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="contactTitle">
+      <div class="modal-header">
+        <h2 id="contactTitle" class="modal-title" tabindex="-1">✅ 게시물이 올라갔어요</h2>
+        <button type="button" class="icon-btn" data-action="close-modal" aria-label="안내 창 닫기">✕</button>
+      </div>
+      <p>관리 기관에 알리면 더 빨리 고쳐질 수 있어요. 아래 창구로 연락해 주세요.</p>
+      <ul class="contact-list">
+        <li>
+          <div><strong>제주 120 만덕콜센터</strong><span>제주도 생활 민원 전반</span></div>
+          <a class="btn btn-primary btn-sm" href="tel:064-120">📞 064-120</a>
+        </li>
+        <li>
+          <div><strong>제주시청</strong><span>제주시 지역 오름 (대표번호)</span></div>
+          <a class="btn btn-secondary btn-sm" href="tel:064-728-2114">📞 064-728-2114</a>
+        </li>
+        <li>
+          <div><strong>서귀포시청</strong><span>서귀포시 지역 오름 (대표번호)</span></div>
+          <a class="btn btn-secondary btn-sm" href="tel:064-760-2114">📞 064-760-2114</a>
+        </li>
+        <li>
+          <div><strong>안전신문고</strong><span>사진과 함께 온라인 신고</span></div>
+          <a class="btn btn-secondary btn-sm" href="https://www.safetyreport.go.kr" target="_blank" rel="noopener">🌐 바로가기</a>
+        </li>
+        <li class="contact-urgent">
+          <div><strong>다치거나 길을 잃었다면</strong><span>긴급 구조</span></div>
+          <a class="btn btn-danger btn-sm" href="tel:119">🚨 119</a>
+        </li>
+      </ul>
+      <p class="muted small">※ 연락처는 바뀔 수 있어요. 신고했다면 게시물에서 <b>‘신고 완료 및 조치 중’</b> 버튼을 눌러 다른 분들께 알려 주세요.</p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-primary btn-lg" data-action="close-modal">👌 확인</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 상태 변경 확인 ===== -->
+  <div class="modal" id="confirmModal" hidden>
+    <div class="modal-dialog modal-dialog--small" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmText">
+      <h2 id="confirmTitle" class="modal-title" tabindex="-1">상태를 바꿀까요?</h2>
+      <p id="confirmText"></p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" data-action="close-modal">↩️ 아니요</button>
+        <button type="button" class="btn btn-primary" id="confirmOkBtn">✅ 네, 바꿀게요</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" defer></script>
+  <script src="assets/data/oreums.js" defer></script>
+  <script src="script.js" defer></script>
+</body>
+</html>
